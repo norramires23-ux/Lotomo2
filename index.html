@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>¿Lo Tomo? — Semáforo de tarifas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+:root{
+  --bg:#12151a;
+  --bg-2:#0c0e12;
+  --panel:#1b1f26;
+  --panel-2:#232830;
+  --stroke:#2c323c;
+  --amber:#f2a736;
+  --amber-dim:#8a5f20;
+  --green:#34c778;
+  --green-dim:#173321;
+  --red:#e5484d;
+  --red-dim:#3a1618;
+  --text:#e7ebf0;
+  --muted:#8b93a1;
+  --faint:#565f6b;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #1a1f27 0%, var(--bg) 55%),
+    var(--bg);
+  color:var(--text);
+  font-family:'Space Grotesk',sans-serif;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  padding:0 0 40px 0;
+}
+.app{
+  width:100%;
+  max-width:480px;
+  min-height:100vh;
+  background:var(--bg-2);
+  border-left:1px solid var(--stroke);
+  border-right:1px solid var(--stroke);
+  display:flex;
+  flex-direction:column;
+}
+
+header{
+  padding:22px 20px 14px 20px;
+  border-bottom:1px solid var(--stroke);
+}
+.eyebrow{
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  letter-spacing:.14em;
+  color:var(--amber);
+  text-transform:uppercase;
+  margin-bottom:6px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.eyebrow::before{
+  content:'';
+  width:6px;height:6px;border-radius:50%;
+  background:var(--amber);
+  box-shadow:0 0 8px var(--amber);
+}
+h1{
+  margin:0;
+  font-size:26px;
+  font-weight:700;
+  letter-spacing:-.01em;
+}
+.sub{
+  color:var(--muted);
+  font-size:13.5px;
+  margin-top:4px;
+  line-height:1.4;
+}
+
+.rate-config{
+  margin-top:14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  background:var(--panel);
+  border:1px solid var(--stroke);
+  border-radius:10px;
+  padding:10px 12px;
+}
+.rate-config .label{
+  font-size:12px;
+  color:var(--muted);
+  font-family:'JetBrains Mono',monospace;
+}
+.rate-config .value-wrap{
+  display:flex;
+  align-items:baseline;
+  gap:4px;
+  font-family:'JetBrains Mono',monospace;
+  color:var(--amber);
+}
+.rate-config input{
+  width:70px;
+  background:transparent;
+  border:none;
+  border-bottom:1px dashed var(--amber-dim);
+  color:var(--amber);
+  font-family:'JetBrains Mono',monospace;
+  font-size:16px;
+  font-weight:700;
+  text-align:right;
+  padding:2px 2px;
+}
+.rate-config input:focus{outline:none; border-bottom-color:var(--amber);}
+.rate-config .unit{font-size:12px; color:var(--faint);}
+
+.viewfinder-section{
+  padding:20px;
+}
+.viewfinder{
+  position:relative;
+  aspect-ratio: 3/4;
+  background:#000;
+  border-radius:18px;
+  overflow:hidden;
+  border:1px solid var(--stroke);
+}
+.viewfinder video{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.corner{
+  position:absolute;
+  width:26px;height:26px;
+  border-color:var(--amber);
+  opacity:.9;
+}
+.corner.tl{top:14px;left:14px;border-top:3px solid var(--amber);border-left:3px solid var(--amber);border-radius:6px 0 0 0;}
+.corner.tr{top:14px;right:14px;border-top:3px solid var(--amber);border-right:3px solid var(--amber);border-radius:0 6px 0 0;}
+.corner.bl{bottom:14px;left:14px;border-bottom:3px solid var(--amber);border-left:3px solid var(--amber);border-radius:0 0 0 6px;}
+.corner.br{bottom:14px;right:14px;border-bottom:3px solid var(--amber);border-right:3px solid var(--amber);border-radius:0 0 6px 0;}
+
+.scan-line{
+  position:absolute;
+  left:14px; right:14px;
+  height:2px;
+  background:linear-gradient(90deg, transparent, var(--amber), transparent);
+  box-shadow:0 0 12px 2px var(--amber);
+  top:14px;
+  opacity:0;
+}
+.scan-line.active{
+  opacity:1;
+  animation:scan 1.6s ease-in-out infinite;
+}
+@keyframes scan{
+  0%{ top:16px; }
+  50%{ top:calc(100% - 16px); }
+  100%{ top:16px; }
+}
+
+.vf-hint{
+  position:absolute;
+  bottom:16px; left:0; right:0;
+  text-align:center;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  letter-spacing:.08em;
+  color:#c9cfd8;
+  text-shadow:0 1px 4px rgba(0,0,0,.8);
+  pointer-events:none;
+}
+.vf-placeholder{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:10px;
+  color:var(--faint);
+  font-size:13px;
+  text-align:center;
+  padding:0 30px;
+}
+.vf-placeholder svg{opacity:.6;}
+
+.shutter-row{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:22px;
+  margin-top:18px;
+}
+.shutter{
+  width:70px;height:70px;
+  border-radius:50%;
+  background:var(--panel);
+  border:3px solid var(--amber);
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer;
+  transition:transform .12s ease, background .12s ease;
+  position:relative;
+}
+.shutter:active{transform:scale(.92);}
+.shutter::after{
+  content:'';
+  width:52px;height:52px;
+  border-radius:50%;
+  background:var(--amber);
+}
+.shutter.busy::after{background:var(--faint);}
+.shutter.busy{border-color:var(--faint); cursor:default;}
+.icon-btn{
+  width:44px;height:44px;
+  border-radius:50%;
+  background:var(--panel);
+  border:1px solid var(--stroke);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--muted);
+  cursor:pointer;
+}
+.icon-btn:active{transform:scale(.94);}
+
+.data-card{
+  margin:4px 20px 20px 20px;
+  background:var(--panel);
+  border:1px solid var(--stroke);
+  border-radius:14px;
+  padding:16px;
+}
+.data-card .title{
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:12px;
+}
+.field-row{
+  display:flex;
+  gap:12px;
+}
+.field{
+  flex:1;
+  background:var(--panel-2);
+  border:1px solid var(--stroke);
+  border-radius:10px;
+  padding:10px 12px;
+}
+.field label{
+  display:block;
+  font-size:11px;
+  color:var(--faint);
+  font-family:'JetBrains Mono',monospace;
+  margin-bottom:4px;
+}
+.field .field-inner{
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+}
+.field .field-inner span.prefix{color:var(--faint); font-family:'JetBrains Mono',monospace; font-size:15px;}
+.field input{
+  width:100%;
+  background:transparent;
+  border:none;
+  color:var(--text);
+  font-family:'JetBrains Mono',monospace;
+  font-size:19px;
+  font-weight:600;
+}
+.field input:focus{outline:none;}
+.field .suffix{color:var(--faint); font-family:'JetBrains Mono',monospace; font-size:13px;}
+
+.ocr-status{
+  margin-top:10px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:11.5px;
+  color:var(--faint);
+  min-height:16px;
+}
+
+.verdict{
+  margin:0 20px 20px 20px;
+  border-radius:16px;
+  padding:22px 18px;
+  text-align:center;
+  border:1px solid var(--stroke);
+  background:var(--panel);
+  transition:background .25s ease, border-color .25s ease;
+}
+.verdict.go{
+  background:linear-gradient(180deg, var(--green-dim), #0f2419);
+  border-color:#1f5c3c;
+}
+.verdict.no{
+  background:linear-gradient(180deg, var(--red-dim), #24100f);
+  border-color:#6e2224;
+}
+.verdict .light{
+  width:64px;height:64px;
+  border-radius:50%;
+  margin:0 auto 14px auto;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--panel-2);
+  border:1px solid var(--stroke);
+}
+.verdict.go .light{background:radial-gradient(circle at 35% 30%, #5be69a, var(--green)); box-shadow:0 0 22px 4px rgba(52,199,120,.45);}
+.verdict.no .light{background:radial-gradient(circle at 35% 30%, #f27478, var(--red)); box-shadow:0 0 22px 4px rgba(229,72,77,.45);}
+.verdict .verdict-title{
+  font-size:22px;
+  font-weight:700;
+  letter-spacing:-.01em;
+  margin-bottom:6px;
+}
+.verdict.go .verdict-title{color:#8ef0be;}
+.verdict.no .verdict-title{color:#f5a2a4;}
+.verdict .verdict-rate{
+  font-family:'JetBrains Mono',monospace;
+  font-size:15px;
+  color:var(--muted);
+}
+.verdict .verdict-rate b{color:var(--text); font-size:17px;}
+.verdict .verdict-empty{
+  color:var(--faint);
+  font-size:13.5px;
+  line-height:1.5;
+  padding:8px 6px;
+}
+
+.history{
+  margin:0 20px 30px 20px;
+}
+.history .title{
+  font-family:'JetBrains Mono',monospace;
+  font-size:11px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:10px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.history .clear{
+  color:var(--faint);
+  cursor:pointer;
+  text-decoration:underline;
+  text-transform:none;
+  letter-spacing:0;
+  font-size:11px;
+}
+.history-list{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.history-item{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  background:var(--panel);
+  border:1px solid var(--stroke);
+  border-radius:10px;
+  padding:9px 12px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:12.5px;
+}
+.history-item .dot{
+  width:9px;height:9px;border-radius:50%;
+  flex-shrink:0;
+}
+.history-item .dot.go{background:var(--green); box-shadow:0 0 6px var(--green);}
+.history-item .dot.no{background:var(--red); box-shadow:0 0 6px var(--red);}
+.history-item .rate{color:var(--text); font-weight:600;}
+.history-item .meta{color:var(--faint); margin-left:auto;}
+.history-empty{color:var(--faint); font-size:12.5px; font-family:'JetBrains Mono',monospace;}
+
+.toast{
+  position:fixed;
+  bottom:18px; left:50%;
+  transform:translateX(-50%);
+  background:var(--panel-2);
+  border:1px solid var(--stroke);
+  color:var(--text);
+  padding:10px 16px;
+  border-radius:10px;
+  font-size:13px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .25s ease;
+  z-index:50;
+  max-width:88%;
+  text-align:center;
+}
+.toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="eyebrow">Semáforo de rentabilidad</div>
+    <h1>¿Lo tomo?</h1>
+    <div class="sub">Apuntá la cámara a la pantalla donde te llegó la oferta del viaje. Capturá, revisá los datos y mirá la luz.</div>
+
+    <div class="rate-config">
+      <span class="label">TARIFA MÍNIMA ACEPTABLE</span>
+      <div class="value-wrap">
+        <span>₡</span>
+        <input type="number" id="minRateInput" value="400" inputmode="decimal" step="10">
+        <span class="unit">/ km</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="viewfinder-section">
+    <div class="viewfinder" id="viewfinder">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="vf-placeholder" id="vfPlaceholder">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h3l2-2h6l2 2h3v12H4V7z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        <span id="vfPlaceholderText">Tocá "Activar cámara" para empezar</span>
+      </div>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+      <div class="vf-hint" id="vfHint" style="display:none;">Encuadrá distancia y tarifa del viaje</div>
+    </div>
+
+    <div class="shutter-row">
+      <div class="icon-btn" id="switchCamBtn" title="Cambiar cámara">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 12v-2a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 12v2a4 4 0 01-4 4H3"/></svg>
+      </div>
+      <div class="shutter" id="shutterBtn"></div>
+      <div class="icon-btn" id="startCamBtn" title="Activar cámara">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="data-card">
+    <div class="title">Datos del viaje</div>
+    <div class="field-row">
+      <div class="field">
+        <label>Distancia</label>
+        <div class="field-inner">
+          <input type="number" id="distInput" placeholder="0.0" inputmode="decimal" step="0.1">
+          <span class="suffix">km</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Tarifa ofrecida</label>
+        <div class="field-inner">
+          <span class="prefix">₡</span>
+          <input type="number" id="fareInput" placeholder="0" inputmode="numeric" step="10">
+        </div>
+      </div>
+    </div>
+    <div class="ocr-status" id="ocrStatus"></div>
+  </div>
+
+  <div class="verdict" id="verdict">
+    <div class="verdict-empty">Aún no hay datos suficientes. Capturá una foto de la oferta o escribí la distancia y la tarifa a mano.</div>
+  </div>
+
+  <div class="history">
+    <div class="title">
+      <span>Historial de hoy</span>
+      <span class="clear" id="clearHistory">borrar</span>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">Todavía no evaluás ningún viaje.</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const video = document.getElementById('video');
+  const vfPlaceholder = document.getElementById('vfPlaceholder');
+  const vfPlaceholderText = document.getElementById('vfPlaceholderText');
+  const vfHint = document.getElementById('vfHint');
+  const scanLine = document.getElementById('scanLine');
+  const shutterBtn = document.getElementById('shutterBtn');
+  const startCamBtn = document.getElementById('startCamBtn');
+  const switchCamBtn = document.getElementById('switchCamBtn');
+  const distInput = document.getElementById('distInput');
+  const fareInput = document.getElementById('fareInput');
+  const minRateInput = document.getElementById('minRateInput');
+  const ocrStatus = document.getElementById('ocrStatus');
+  const verdictEl = document.getElementById('verdict');
+  const historyList = document.getElementById('historyList');
+  const clearHistoryBtn = document.getElementById('clearHistory');
+  const toastEl = document.getElementById('toast');
+
+  let stream = null;
+  let facingMode = 'environment';
+  let history = JSON.parse(localStorage.getItem('lo-tomo-history') || '[]');
+  let ocrBusy = false;
+
+  minRateInput.value = localStorage.getItem('lo-tomo-minrate') || 400;
+  renderHistory();
+
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(()=> toastEl.classList.remove('show'), 2200);
+  }
+
+  async function startCamera(){
+    try{
+      if(stream){ stream.getTracks().forEach(t=>t.stop()); }
+      stream = await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode, width:{ideal:1280}, height:{ideal:1280} },
+        audio:false
+      });
+      video.srcObject = stream;
+      vfPlaceholder.style.display = 'none';
+      vfHint.style.display = 'block';
+    }catch(err){
+      vfPlaceholderText.textContent = 'No se pudo acceder a la cámara. Verificá los permisos, o escribí los datos manualmente abajo.';
+      showToast('Cámara no disponible: ' + (err.message || err.name || 'permiso denegado'));
+    }
+  }
+
+  startCamBtn.addEventListener('click', startCamera);
+  switchCamBtn.addEventListener('click', async ()=>{
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    if(stream) await startCamera();
+  });
+
+  shutterBtn.addEventListener('click', async ()=>{
+    if(ocrBusy) return;
+    if(!stream){
+      showToast('Primero activá la cámara');
+      return;
+    }
+    ocrBusy = true;
+    shutterBtn.classList.add('busy');
+    scanLine.classList.add('active');
+    ocrStatus.textContent = 'Leyendo pantalla…';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    try{
+      const result = await Tesseract.recognize(canvas, 'spa+eng', {
+        logger: m => {
+          if(m.status === 'recognizing text'){
+            ocrStatus.textContent = 'Leyendo pantalla… ' + Math.round((m.progress||0)*100) + '%';
+          }
+        }
+      });
+      const text = result.data.text || '';
+      parseAndFill(text);
+    }catch(err){
+      ocrStatus.textContent = 'No se pudo leer la imagen. Ajustá los valores a mano.';
+      showToast('Error al leer la imagen');
+    }finally{
+      ocrBusy = false;
+      shutterBtn.classList.remove('busy');
+      scanLine.classList.remove('active');
+    }
+  });
+
+  function parseAndFill(rawText){
+    const text = rawText.replace(/\n/g,' ');
+
+    let km = null;
+    const kmMatch = text.match(/(\d{1,3}[.,]\d{1,2}|\d{1,3})\s*km/i);
+    if(kmMatch) km = parseFloat(kmMatch[1].replace(',', '.'));
+
+    let fare = null;
+    const fareMatch = text.match(/(?:₡|CRC|colones?)\s*([\d.,]{2,8})/i);
+    if(fareMatch){
+      fare = normalizeMoney(fareMatch[1]);
+    } else {
+      const numbers = text.match(/\b\d{1,3}(?:[.,]\d{3})+\b|\b\d{3,6}\b/g) || [];
+      const parsed = numbers.map(normalizeMoney).filter(n => n && n > 100 && n < 200000);
+      if(parsed.length) fare = Math.max(...parsed);
+    }
+
+    let found = [];
+    if(km !== null && !isNaN(km)){ distInput.value = km; found.push('distancia ' + km + ' km'); }
+    if(fare !== null && !isNaN(fare)){ fareInput.value = Math.round(fare); found.push('tarifa ₡' + Math.round(fare)); }
+
+    if(found.length){
+      ocrStatus.textContent = 'Detecté ' + found.join(' y ') + '. Revisá antes de confiar.';
+    } else {
+      ocrStatus.textContent = 'No logré reconocer los datos con claridad. Escribilos a mano.';
+    }
+    evaluate();
+  }
+
+  function normalizeMoney(str){
+    const cleaned = str.replace(/[.,](?=\d{3}\b)/g, '');
+    const val = parseFloat(cleaned.replace(',', '.'));
+    return isNaN(val) ? null : val;
+  }
+
+  function evaluate(){
+    const dist = parseFloat(distInput.value);
+    const fare = parseFloat(fareInput.value);
+    const minRate = parseFloat(minRateInput.value) || 0;
+
+    if(!dist || !fare || dist <= 0){
+      verdictEl.className = 'verdict';
+      verdictEl.innerHTML = '<div class="verdict-empty">Aún no hay datos suficientes. Capturá una foto de la oferta o escribí la distancia y la tarifa a mano.</div>';
+      return;
+    }
+
+    const rate = fare / dist;
+    const go = rate >= minRate;
+
+    verdictEl.className = 'verdict ' + (go ? 'go' : 'no');
+    verdictEl.innerHTML = `
+      <div class="light">
+        ${go
+          ? '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0c2417" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>'
+          : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3a1113" stroke-width="3"><path d="M18 6L6 18M6 6l12 12"/></svg>'
+        }
+      </div>
+      <div class="verdict-title">${go ? 'TOMAR EL VIAJE' : 'NO LO TOMÉS'}</div>
+      <div class="verdict-rate">Sale a <b>₡${Math.round(rate)}</b> / km &nbsp;·&nbsp; mínimo ₡${Math.round(minRate)} / km</div>
+    `;
+
+    addHistory({dist, fare, rate, go, time: new Date().toLocaleTimeString('es-CR', {hour:'2-digit', minute:'2-digit'})});
+  }
+
+  let lastLogged = null;
+  function addHistory(entry){
+    const key = entry.dist + '|' + entry.fare;
+    if(key === lastLogged) return;
+    lastLogged = key;
+    history.unshift(entry);
+    history = history.slice(0, 20);
+    renderHistory();
+    localStorage.setItem('lo-tomo-history', JSON.stringify(history));
+  }
+
+  function renderHistory(){
+    if(!history.length){
+      historyList.innerHTML = '<div class="history-empty">Todavía no evaluás ningún viaje.</div>';
+      return;
+    }
+    historyList.innerHTML = history.map(h => `
+      <div class="history-item">
+        <span class="dot ${h.go ? 'go' : 'no'}"></span>
+        <span class="rate">₡${Math.round(h.rate)}/km</span>
+        <span class="meta">${h.dist} km · ₡${Math.round(h.fare)} · ${h.time}</span>
+      </div>
+    `).join('');
+  }
+
+  clearHistoryBtn.addEventListener('click', ()=>{
+    history = [];
+    renderHistory();
+    localStorage.setItem('lo-tomo-history', JSON.stringify(history));
+  });
+
+  let debounce;
+  [distInput, fareInput, minRateInput].forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      clearTimeout(debounce);
+      debounce = setTimeout(()=>{
+        evaluate();
+        if(inp === minRateInput) localStorage.setItem('lo-tomo-minrate', minRateInput.value);
+      }, 350);
+    });
+  });
+})();
+</script>
+</body>
+</html>
